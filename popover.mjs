@@ -41,39 +41,33 @@ const tapButton = async () => {
   const element = Object.values(await call("POST", s("/element"), { using: "css selector", value: BUTTON }))[0];
   await touch({ "element-6066-11e4-a52e-4f735466cecf": element }, 0, 0);
 };
+// Próba kontrolna: ten sam ciąg dotknięć na „Zadzwoń” i na przycisku menu (działa na żywych stronach) — zawsze na świeżo wczytanej stronie.
+const MENU = 'header button[popovertarget]:not([data-header-phone])';
+const load = async (hash = "") => {
+  await call("POST", s("/url"), { url: "about:blank" });
+  await call("POST", s("/url"), { url: base + hash });
+  await sleep(2500);
+  await run("window.__log = []; for (const type of ['pointerdown','click']) document.addEventListener(type, (e) => window.__log.push(type + ':' + (e.target.closest('button')?.textContent.trim() || e.target.nodeName)), true); document.addEventListener('toggle', (e) => window.__log.push('toggle:' + e.target.id + ':' + e.newState), true);");
+};
+const tapOn = async (selector) => {
+  const element = Object.values(await call("POST", s("/element"), { using: "css selector", value: selector }))[0];
+  await touch({ "element-6066-11e4-a52e-4f735466cecf": element }, 0, 0);
+};
+const openState = (selector) => run("const b = document.querySelector(arguments[0]); return document.getElementById(b.getAttribute('popovertarget')).matches(':popover-open')", [selector]);
+const probe = async (name, selector, hash) => {
+  await load(hash);
+  const states = [await openState(selector)];
+  for (let index = 0; index < 3; index += 1) { await tapOn(selector); states.push(await openState(selector)); await sleep(1200); }
+  const entry = { name, states, scrollY: await run("return scrollY"), log: await run("return window.__log") };
+  report.steps.push(entry);
+  console.log(name, JSON.stringify(entry));
+  writeFileSync(`${out}/${name}.png`, Buffer.from(await call("GET", s("/screenshot")), "base64"));
+};
 try {
-  await call("POST", s("/url"), { url: base });
-  await sleep(4000);
-  await run(`window.__log = []; const p = document.querySelector('[data-broker-phones]'), b = document.querySelector(arguments[0]);
-    for (const type of ['touchstart','touchend','pointerdown','pointerup','pointercancel','click']) document.addEventListener(type, (e) => window.__log.push(type + ':' + (b.contains(e.target) ? 'przycisk' : p.contains(e.target) ? 'panel' : e.target.nodeName)), true);
-    p.addEventListener('beforetoggle', (e) => window.__log.push('beforetoggle:' + e.newState)); p.addEventListener('toggle', (e) => window.__log.push('toggle:' + e.newState));`, [BUTTON]);
-  await step("1-start");
-  await tapButton();
-  await step("2-dotkniecie");
-  if (report.steps.at(-1).open !== true) {
-    report.errors.push("dotknięcie nie otworzyło panelu — otwieram skryptem, żeby zobaczyć wygląd");
-    await run("document.querySelector('[data-broker-phones]').showPopover()");
-    await sleep(600);
-    await step("2b-skryptem");
-  }
-  await tapButton();
-  await step("3-drugie-dotkniecie");
-  const close = () => run("const p = document.querySelector('[data-broker-phones]'); if (p.matches(':popover-open')) p.hidePopover();");
-  await close();
-  await sleep(1500);
-  await tapButton();
-  await step("4-ponownie-bez-przewijania");
-  await touch("viewport", 190, 560);
-  await step("5-dotkniecie-obok");
-  await close();
-  await run("window.scrollTo(0, 1200)");
-  await sleep(1500);
-  await tapButton();
-  await step("6-po-przewinieciu");
-  await close();
-  await sleep(1500);
-  await tapButton();
-  await step("7-po-przewinieciu-drugi-raz");
+  await probe("zadzwon", BUTTON);
+  await probe("menu", MENU);
+  await probe("zadzwon-przewiniete", BUTTON, "#lokale");
+  await probe("menu-przewiniete", MENU, "#lokale");
 } catch (error) {
   report.errors.push(String(error));
   console.error(error);
