@@ -27,7 +27,7 @@ const measure = () =>
       button: box(button), panel: box(panel), numbers: [...panel.querySelectorAll('a[href^="tel:"]')].map((a) => ({ href: a.getAttribute('href'), ...box(a) })) };`, [BUTTON]);
 const step = async (name) => {
   writeFileSync(`${out}/${name}.png`, Buffer.from(await call("GET", s("/screenshot")), "base64"));
-  const entry = { name, ...(await measure()) };
+  const entry = { name, log: await run("const l = window.__log ?? []; window.__log = []; return l;"), ...(await measure()) };
   report.steps.push(entry);
   console.log(name, JSON.stringify(entry));
 };
@@ -44,6 +44,9 @@ const tapButton = async () => {
 try {
   await call("POST", s("/url"), { url: base });
   await sleep(4000);
+  await run(`window.__log = []; const p = document.querySelector('[data-broker-phones]'), b = document.querySelector(arguments[0]);
+    for (const type of ['touchstart','touchend','pointerdown','pointerup','pointercancel','click']) document.addEventListener(type, (e) => window.__log.push(type + ':' + (b.contains(e.target) ? 'przycisk' : p.contains(e.target) ? 'panel' : e.target.nodeName)), true);
+    p.addEventListener('beforetoggle', (e) => window.__log.push('beforetoggle:' + e.newState)); p.addEventListener('toggle', (e) => window.__log.push('toggle:' + e.newState));`, [BUTTON]);
   await step("1-start");
   await tapButton();
   await step("2-dotkniecie");
@@ -55,12 +58,22 @@ try {
   }
   await tapButton();
   await step("3-drugie-dotkniecie");
-  await run("const p = document.querySelector('[data-broker-phones]'); if (p.matches(':popover-open')) p.hidePopover(); window.scrollTo(0, 1200)");
-  await sleep(1000);
+  const close = () => run("const p = document.querySelector('[data-broker-phones]'); if (p.matches(':popover-open')) p.hidePopover();");
+  await close();
+  await sleep(1500);
   await tapButton();
-  await step("4-po-przewinieciu");
+  await step("4-ponownie-bez-przewijania");
   await touch("viewport", 190, 560);
   await step("5-dotkniecie-obok");
+  await close();
+  await run("window.scrollTo(0, 1200)");
+  await sleep(1500);
+  await tapButton();
+  await step("6-po-przewinieciu");
+  await close();
+  await sleep(1500);
+  await tapButton();
+  await step("7-po-przewinieciu-drugi-raz");
 } catch (error) {
   report.errors.push(String(error));
   console.error(error);
