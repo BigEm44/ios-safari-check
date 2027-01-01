@@ -38,17 +38,10 @@ jobs:
       - name: Sprawdzenie strony (WebDriver)
         id: webdriver
         continue-on-error: true
-        run: node check.mjs "${{ inputs.url }}" results
-      - name: Zapas — same zrzuty adresów, gdy WebDriver nie ruszył
-        if: steps.webdriver.outcome == 'failure'
         run: |
-          mkdir -p results/fallback
-          for target in "/" "/#lokale" "/#budowa" "/#kontakt" "/oferta/dom-1a"; do
-            name=$(echo "$target" | tr '/#' '__')
-            xcrun simctl openurl "$SIMULATOR_UDID" "${{ inputs.url }}$target"
-            sleep 8
-            xcrun simctl io "$SIMULATOR_UDID" screenshot "results/fallback/$name.png"
-          done
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory page &
+          sleep 2
+          node popover.mjs http://127.0.0.1:8080/ results
       - uses: actions/upload-artifact@v4
         if: always()
         with:
